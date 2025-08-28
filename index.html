@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Online Chess Game</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; }
+        #board { display: grid; grid-template: repeat(8, 50px) / repeat(8, 50px); margin: 20px auto; }
+        .cell { width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 32px; cursor: pointer; }
+        .white { background: #f0d9b5; }
+        .black { background: #b58863; }
+        #status { margin: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Online Chess Game</h1>
+    <div id="status">Connecting...</div>
+    <div id="board"></div>
+    <script>
+        // Simple chess pieces unicode
+        const PIECES = {
+            'r': '♜', 'n': '♞', 'b': '♝', 'q': '♛', 'k': '♚', 'p': '♟',
+            'R': '♖', 'N': '♘', 'B': '♗', 'Q': '♕', 'K': '♔', 'P': '♙', '': ''
+        };
+        // Initial board setup
+        let board = [
+            ['r','n','b','q','k','b','n','r'],
+            ['p','p','p','p','p','p','p','p'],
+            ['','','','','','','',''],
+            ['','','','','','','',''],
+            ['','','','','','','',''],
+            ['','','','','','','',''],
+            ['P','P','P','P','P','P','P','P'],
+            ['R','N','B','Q','K','B','N','R']
+        ];
+        let selected = null;
+        let myColor = null;
+        let turn = 'w';
+
+        // Simple websocket server (replace with your own server URL)
+        const ws = new WebSocket('wss://demo.piesocket.com/v3/1?api_key=demo');
+        ws.onopen = () => {
+            document.getElementById('status').textContent = 'Connected. Waiting for opponent...';
+            ws.send(JSON.stringify({type: 'join'}));
+        };
+        ws.onmessage = (msg) => {
+            const data = JSON.parse(msg.data);
+            if (data.type === 'start') {
+                myColor = data.color;
+                document.getElementById('status').textContent = `You are ${myColor === 'w' ? 'White' : 'Black'}.`;
+                render();
+            }
+            if (data.type === 'move') {
+                board = data.board;
+                turn = data.turn;
+                render();
+            }
+        };
+
+        function render() {
+            const boardDiv = document.getElementById('board');
+            boardDiv.innerHTML = '';
+            for (let i = 0; i < 8; i++) {
+                for (let j = 0; j < 8; j++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell ' + ((i + j) % 2 === 0 ? 'white' : 'black');
+                    cell.textContent = PIECES[board[i][j]];
+                    cell.onclick = () => handleCell(i, j);
+                    if (selected && selected[0] === i && selected[1] === j) cell.style.border = '2px solid red';
+                    boardDiv.appendChild(cell);
+                }
+            }
+            document.getElementById('status').textContent = 
+                (turn === myColor ? "Your turn" : "Opponent's turn") + ` (${myColor === 'w' ? 'White' : 'Black'})`;
+        }
+
+        function handleCell(i, j) {
+            if (turn !== myColor) return;
+            if (!selected) {
+                // Select own piece
+                if ((myColor === 'w' && /[PRNBQK]/.test(board[i][j])) ||
+                        (myColor === 'b' && /[prnbqk]/.test(board[i][j]))) {
+                    selected = [i, j];
+                    render();
+                }
+            } else {
+                // Move piece (no rules enforced for simplicity)
+                const [si, sj] = selected;
+                if (si !== i || sj !== j) {
+                    board[i][j] = board[si][sj];
+                    board[si][sj] = '';
+                    selected = null;
+                    turn = turn === 'w' ? 'b' : 'w';
+                    ws.send(JSON.stringify({type: 'move', board, turn}));
+                    render();
+                } else {
+                    selected = null;
+                    render();
+                }
+            }
+        }
+    </script>
+</body>
+</html>
